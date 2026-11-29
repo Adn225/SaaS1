@@ -63,7 +63,7 @@ async function startSession(userId: string, orgId: string): Promise<void> {
   const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000);
   await exec("insert into sessions (token_hash, user_id, org_id, expires_at) values ($1, $2, $3, $4)", [sha256(token), userId, orgId, expires]);
   (await cookies()).set(COOKIE, token, {
-    httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", expires,
+    httpOnly: true, sameSite: "lax", secure: (process.env.APP_URL ?? "").startsWith("https://"), path: "/", expires,
   });
 }
 

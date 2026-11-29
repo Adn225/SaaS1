@@ -74,3 +74,13 @@ export function minToHm(min: number): string {
 export function isValidTz(tz: string): boolean {
   try { new Intl.DateTimeFormat("en", { timeZone: tz }); return true; } catch { return false; }
 }
+
+/** Décalage du fuseau par rapport à UTC, en minutes (ex. +60 pour Paris en hiver). */
+export function tzOffsetMin(instant: Date, tz: string): number {
+  return Math.round(offsetMs(instant, tz) / 60_000);
+}
+
+export function localStamp(instant: Date, tz: string): string {
+  const l = toLocal(instant, tz);
+  return `${l.date}T${l.time}:${String(l.seconds).padStart(2, "0")}`;
+}

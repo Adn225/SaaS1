@@ -231,7 +231,8 @@ create table device_schedule_slots (
   device_id    uuid not null references devices(id) on delete cascade,
   schedule_id  uuid not null references schedules(id) on delete cascade,
   template_no  int not null,
-  applied_hash text,
+  queued_hash  text,          -- dernière version mise en file
+  applied_hash text,          -- dernière version confirmée par l'appareil
   primary key (device_id, schedule_id),
   unique (device_id, template_no)
 );

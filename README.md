@@ -1,3 +1,5 @@
+> Ce dépôt contient deux applications indépendantes : **Relancia** (à la racine, décrite ci-dessous) et **[Accessia](accessia/README.md)** (dossier `accessia/`), plateforme cloud de contrôle d'accès et de pointage pour terminaux biométriques.
+
 # Relancia
 
 Application SaaS de **relance automatique des factures impayées** pour les TPE, PME, PMI et indépendants.

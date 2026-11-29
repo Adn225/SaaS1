@@ -1,6 +1,7 @@
 // Ingestion des événements : insertion par lot, anti-doublon, rattachement aux personnes, alarmes, webhooks.
 import { exec, q } from "../db.ts";
 import { hmacSha256 } from "../crypto.ts";
+import { assertPublicHost } from "./netguard.ts";
 import { classify, eventLabel, type NormalizedEvent } from "../isapi/events.ts";
 
 export type IngestDevice = { id: string; org_id: string; site_id: string | null };
@@ -90,7 +91,9 @@ export async function dispatchWebhooks(orgId: string, deviceId: string, events: 
     let status = 0;
     let error: string | null = null;
     try {
+      await assertPublicHost(new URL(h.url).hostname);
       const res = await fetch(h.url, {
+        redirect: "manual",
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Accessia-Signature": `sha256=${hmacSha256(h.secret, body)}` },
         body, signal: AbortSignal.timeout(8000),

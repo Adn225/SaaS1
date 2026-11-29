@@ -5,6 +5,7 @@ import { executeTask, type TaskKind } from "../isapi/executor.ts";
 import type { IsapiTarget } from "../isapi/client.ts";
 import { normalizeSearchItem, type NormalizedEvent } from "../isapi/events.ts";
 import { ingestEvents } from "./ingest.ts";
+import { assertPublicHost } from "./netguard.ts";
 
 export type Task = {
   id: number; org_id: string; device_id: string; kind: TaskKind; payload: any;
@@ -93,6 +94,8 @@ export async function finishTask(task: Task, outcome: { ok: true; result: any } 
       );
     } else {
       await exec("update device_tasks set status = 'failed', error = $2, finished_at = now() where id = $1", [task.id, outcome.error]);
+      // Un planning en échec définitif devra être renvoyé à la prochaine planification
+      if (task.kind === "sync_schedule") await exec("update device_schedule_slots set queued_hash = null where device_id = $1 and schedule_id = $2", [task.device_id, task.payload.scheduleId]);
     }
     if (network) await exec("update devices set status = 'offline', last_error = $2 where id = $1", [task.device_id, outcome.error]);
     else await exec("update devices set last_error = $2, last_seen_at = now(), status = 'online' where id = $1", [task.device_id, outcome.error]);
@@ -191,6 +194,7 @@ async function importDevicePersons(orgId: string, deviceId: string, persons: any
 async function runOne(task: Task): Promise<void> {
   try {
     const { target } = await deviceTarget(task.device_id);
+    await assertPublicHost(target.host);
     const result = await executeTask(target, task.kind, await hydratePayload(task));
     await finishTask(task, { ok: true, result });
   } catch (e) {

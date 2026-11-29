@@ -58,7 +58,7 @@ export async function planSync(orgId: string, opts: { personIds?: string[]; devi
     q<{ id: string; name: string; week: WeekSchedule }>("select id, name, week from schedules where org_id = $1", [orgId]),
     q<{ person_id: string; card_no: string }>("select person_id, card_no from cards where person_id = any($1) and status = 'active' order by card_no", [personIds]),
     q<{ person_id: string; finger_no: number; template: string }>("select person_id, finger_no, template from fingerprints where person_id = any($1) order by finger_no", [personIds]),
-    q<{ device_id: string; schedule_id: string; template_no: number; applied_hash: string | null }>("select * from device_schedule_slots where device_id = any($1)", [deviceIds]),
+    q<{ device_id: string; schedule_id: string; template_no: number; applied_hash: string | null; queued_hash: string | null }>("select * from device_schedule_slots where device_id = any($1)", [deviceIds]),
     q<{ person_id: string; device_id: string; desired_hash: string | null; applied_hash: string | null; status: string; employee_no: string }>(
       "select person_id, device_id, desired_hash, applied_hash, status, employee_no from person_device_sync where device_id = any($1) and person_id = any($2)",
       [deviceIds, personIds],
@@ -81,7 +81,7 @@ export async function planSync(orgId: string, opts: { personIds?: string[]; devi
   const syncByKey = new Map(syncRows.map((r) => [`${r.person_id}:${r.device_id}`, r]));
 
   // Emplacements de modèles de planning par appareil
-  const slotMap = new Map<string, Map<string, { template_no: number; applied_hash: string | null }>>();
+  const slotMap = new Map<string, Map<string, { template_no: number; applied_hash: string | null; queued_hash: string | null }>>();
   for (const s of slots) {
     if (!slotMap.has(s.device_id)) slotMap.set(s.device_id, new Map());
     slotMap.get(s.device_id)!.set(s.schedule_id, s);
@@ -102,16 +102,17 @@ export async function planSync(orgId: string, opts: { personIds?: string[]; devi
       while (used.has(n)) n++;
       if (n > MAX_TEMPLATE) throw new Error("Nombre maximal de plannings atteint sur un appareil (63)");
       await exec("insert into device_schedule_slots (device_id, schedule_id, template_no) values ($1, $2, $3)", [deviceId, scheduleId, n]);
-      slot = { template_no: n, applied_hash: null };
+      slot = { template_no: n, applied_hash: null, queued_hash: null };
       deviceSlots.set(scheduleId, slot);
     }
     const hash = sha256(JSON.stringify([schedule.name, schedule.week]));
-    if (slot.applied_hash !== hash) {
+    if (slot.applied_hash !== hash && (slot.queued_hash !== hash || opts.force)) {
       await enqueueTask({
         orgId, deviceId, kind: "sync_schedule", priority: 3, dedupeKey: `schedule:${scheduleId}`,
         payload: { scheduleId, templateNo: slot.template_no, name: schedule.name, week: schedule.week, hash },
       });
-      slot.applied_hash = hash; // évite de remettre en file pour chaque personne du lot
+      await exec("update device_schedule_slots set queued_hash = $3 where device_id = $1 and schedule_id = $2", [deviceId, scheduleId, hash]);
+      slot.queued_hash = hash;
       queued++;
     }
     return slot.template_no;
