@@ -14,11 +14,20 @@ export function pool(): pg.Pool {
   if (!g.__accessiaPool) {
     const connectionString = process.env.DATABASE_URL;
     if (!connectionString) throw new Error("DATABASE_URL n'est pas défini");
+    // Le mode TLS est retiré de l'URL et appliqué ici : sinon le pilote impose sa propre vérification,
+    // qui échoue chez les hébergeurs dont le certificat est signé par une autorité privée.
+    const url = new URL(connectionString);
+    const sslmode = url.searchParams.get("sslmode");
+    for (const k of ["sslmode", "sslrootcert", "sslcert", "sslkey"]) url.searchParams.delete(k);
+    const caFile = process.env.DATABASE_CA_FILE;
+    const ssl = !sslmode || sslmode === "disable"
+      ? undefined
+      : caFile ? { ca: readFileSync(caFile, "utf8"), rejectUnauthorized: true } : { rejectUnauthorized: false };
     g.__accessiaPool = new pg.Pool({
-      connectionString,
+      connectionString: url.toString(),
       max: Number(process.env.PG_POOL_MAX ?? 10),
       idleTimeoutMillis: 30_000,
-      ssl: /sslmode=require/.test(connectionString) ? { rejectUnauthorized: false } : undefined,
+      ssl,
     });
   }
   return g.__accessiaPool;
